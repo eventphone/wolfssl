@@ -210,6 +210,7 @@ void fe_cswap(fe f, fe g, int b)
 
     /* Convert conditional into mask. */
     m = -m;
+    FE_CT_BARRIER(m);
     t0 = m & (f[0] ^ g[0]);
     t1 = m & (f[1] ^ g[1]);
     t2 = m & (f[2] ^ g[2]);
@@ -586,6 +587,7 @@ void fe_cmov(fe f, const fe g, int b)
 
     /* Convert conditional into mask. */
     m = -m;
+    FE_CT_BARRIER(m);
     t0 = m & (f[0] ^ g[0]);
     t1 = m & (f[1] ^ g[1]);
     t2 = m & (f[2] ^ g[2]);

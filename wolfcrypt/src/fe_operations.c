@@ -1079,6 +1079,7 @@ void fe_cswap(fe f, fe g, int b)
   sword32 x8 = f8 ^ g8;
   sword32 x9 = f9 ^ g9;
   b = -b;
+  FE_CT_BARRIER(b);
   x0 &= b;
   x1 &= b;
   x2 &= b;
@@ -1494,6 +1495,7 @@ void fe_cmov(fe f, const fe g, int b)
   sword32 x8 = f8 ^ g8;
   sword32 x9 = f9 ^ g9;
   b = -b;
+  FE_CT_BARRIER(b);
   x0 &= b;
   x1 &= b;
   x2 &= b;
