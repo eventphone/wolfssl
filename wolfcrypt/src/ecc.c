@@ -2049,6 +2049,32 @@ static void alt_fp_init(mp_int* a)
 }
 #endif /* ALT_ECC_SIZE */
 
+/* Returns 1 when the scalar k has more than bits bits, otherwise 0.
+ *
+ * mp_count_bits() takes time that depends on the position of the top set bit.
+ * This ORs together every bit of k at or above bits instead, and reduces the
+ * result to 0 or 1 without a comparison, so only the number of digits in k
+ * decides the time taken.
+ */
+static WC_MAYBE_UNUSED int ecc_k_too_long(const mp_int* k, int bits)
+{
+    int i;
+    int top = bits / DIGIT_BIT;
+    int n = mp_get_digit_count(k);
+    mp_digit d = 0;
+
+    if (top < n) {
+        d = (mp_digit)(mp_get_digit(k, top) >> (bits % DIGIT_BIT));
+        for (i = top + 1; i < n; i++) {
+            d |= mp_get_digit(k, i);
+        }
+    }
+
+    /* Top bit of d | -d is set only when d is not zero. */
+    d |= (mp_digit)(0 - d);
+    return (int)(d >> (sizeof(mp_digit) * CHAR_BIT - 1));
+}
+
 
 #if !defined(WOLFSSL_ATECC508A) && !defined(WOLFSSL_ATECC608A) && \
     !defined(WOLFSSL_CRYPTOCELL) && \
@@ -3853,7 +3879,7 @@ int wc_ecc_mulmod_ex(const mp_int* k, ecc_point *G, ecc_point *R, mp_int* a,
    }
 
    /* k can't have more bits than modulus count plus 1 */
-   if (mp_count_bits(k) > mp_count_bits(modulus) + 1) {
+   if (ecc_k_too_long(k, mp_count_bits(modulus) + 1)) {
        err = ECC_OUT_OF_RANGE_E;
        goto exit;
    }
@@ -3940,7 +3966,7 @@ exit:
    /* For supported curves the order is the same length in bits as the modulus.
     * Can't have more than order bits for the scalar.
     */
-   if (mp_count_bits(k) > mp_count_bits(modulus)) {
+   if (ecc_k_too_long(k, mp_count_bits(modulus))) {
        return ECC_OUT_OF_RANGE_E;
    }
    if (mp_count_bits(G->x) > mp_count_bits(modulus) ||
@@ -4065,14 +4091,14 @@ int wc_ecc_mulmod_ex2(const mp_int* k, ecc_point* G, ecc_point* R, mp_int* a,
 
 #ifdef HAVE_ECC_CDH
    if (mp_count_bits(modulus) > mp_count_bits(order)) {
-      if (mp_count_bits(k) > mp_count_bits(modulus)) {
+      if (ecc_k_too_long(k, mp_count_bits(modulus))) {
           return ECC_OUT_OF_RANGE_E;
       }
    }
    else
 #endif
    /* k can't have more bits than order */
-   if (mp_count_bits(k) > mp_count_bits(order)) {
+   if (ecc_k_too_long(k, mp_count_bits(order))) {
       WOLFSSL_MSG("Private key length is greater than order in bits.");
       return ECC_OUT_OF_RANGE_E;
    }
@@ -14232,7 +14258,7 @@ static int accel_fp_mul(int idx, const mp_int* k, ecc_point *R, mp_int* a,
 #endif
 
    /* if it's smaller than modulus we fine */
-   if (mp_unsigned_bin_size(k) > mp_unsigned_bin_size(modulus)) {
+   if (ecc_k_too_long(k, mp_unsigned_bin_size(modulus) * 8)) {
       /* find order */
        y = (unsigned)mp_unsigned_bin_size(modulus);
       for (x = 0; ecc_sets[x].size; x++) {
@@ -14264,7 +14290,7 @@ static int accel_fp_mul(int idx, const mp_int* k, ecc_point *R, mp_int* a,
    lut_gap = bitlen / FP_LUT;
 
    /* get the k value */
-   if (mp_unsigned_bin_size(tk) > (int)(KB_SIZE - 2)) {
+   if (ecc_k_too_long(tk, (int)(KB_SIZE - 2) * 8)) {
       err = BUFFER_E; goto done;
    }
 
@@ -14821,7 +14847,7 @@ int wc_ecc_mulmod_ex(const mp_int* k, ecc_point *G, ecc_point *R, mp_int* a,
    }
 
    /* k can't have more bits than modulus count plus 1 */
-   if (mp_count_bits(k) > mp_count_bits(modulus) + 1) {
+   if (ecc_k_too_long(k, mp_count_bits(modulus) + 1)) {
       return ECC_OUT_OF_RANGE_E;
    }
 
@@ -14981,7 +15007,7 @@ int wc_ecc_mulmod_ex2(const mp_int* k, ecc_point *G, ecc_point *R, mp_int* a,
    }
 
    /* k can't have more bits than order */
-   if (mp_count_bits(k) > mp_count_bits(order)) {
+   if (ecc_k_too_long(k, mp_count_bits(order))) {
       return ECC_OUT_OF_RANGE_E;
    }
 
