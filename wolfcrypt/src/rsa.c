@@ -1833,7 +1833,8 @@ static int RsaPad(const byte* input, word32 inputLen, byte* pkcsBlock,
         return BAD_FUNC_ARG;
     }
 
-    if (pkcsBlockLen - RSA_MIN_PAD_SZ < inputLen) {
+    if (pkcsBlockLen < RSA_MIN_PAD_SZ ||
+            inputLen > pkcsBlockLen - RSA_MIN_PAD_SZ) {
         WOLFSSL_MSG("RsaPad error, invalid length");
         return RSA_PAD_E;
     }
