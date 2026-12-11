@@ -23,6 +23,7 @@
 #define TESTS_API_TEST_TLS_H
 
 int test_utils_memio_move_message(void);
+int test_tls12_client_flight_state(void);
 int test_tls12_unexpected_ccs(void);
 int test_tls12_early_server_ccs(void);
 int test_tls13_unexpected_ccs(void);
@@ -79,6 +80,7 @@ int test_tls12_aesgcm_record_nonce_unique(void);
 
 #define TEST_TLS_DECLS                                                         \
         TEST_DECL_GROUP("tls", test_utils_memio_move_message),                 \
+        TEST_DECL_GROUP("tls", test_tls12_client_flight_state),                \
         TEST_DECL_GROUP("tls", test_tls12_unexpected_ccs),                     \
         TEST_DECL_GROUP("tls", test_tls12_early_server_ccs),                   \
         TEST_DECL_GROUP("tls", test_tls13_unexpected_ccs),                     \
