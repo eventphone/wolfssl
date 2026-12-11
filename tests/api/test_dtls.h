@@ -100,6 +100,7 @@ int test_dtls_client_hello_timeout_downgrade(void);
 int test_dtls_client_hello_timeout(void);
 int test_dtls_dropped_ccs(void);
 int test_dtls_seq_num_downgrade(void);
+int test_dtls12_hvr_cookie_len(void);
 int test_dtls_old_seq_number(void);
 int test_dtls12_stateless_window(void);
 int test_dtls12_seq_num_wrap(void);
@@ -223,6 +224,7 @@ int test_WOLFSSL_dtls_version_alert(void);
         TEST_DECL_GROUP("dtls", test_dtls_client_hello_timeout),               \
         TEST_DECL_GROUP("dtls", test_dtls_dropped_ccs),                        \
         TEST_DECL_GROUP("dtls", test_dtls_seq_num_downgrade),                  \
+        TEST_DECL_GROUP("dtls", test_dtls12_hvr_cookie_len),                   \
         TEST_DECL_GROUP("dtls", test_dtls_old_seq_number),                     \
         TEST_DECL_GROUP("dtls", test_dtls12_stateless_window),                 \
         TEST_DECL_GROUP("dtls", test_dtls12_seq_num_wrap),                     \
