@@ -1046,7 +1046,7 @@ WC_MISC_STATIC WC_INLINE void c16toa(word16 wc_u16, byte* c)
 /* convert 32 bit integer to opaque */
 WC_MISC_STATIC WC_INLINE void c32toa(word32 wc_u32, byte* c)
 {
-#ifdef WOLFSSL_USE_ALIGN
+#if defined(WOLFSSL_USE_ALIGN) || defined(WOLFSSL_WIDE_BYTE)
     c[0] = (byte)((wc_u32 >> 24) & 0xff);
     c[1] = (byte)((wc_u32 >> 16) & 0xff);
     c[2] = (byte)((wc_u32 >>  8) & 0xff);
@@ -1084,7 +1084,7 @@ WC_MISC_STATIC WC_INLINE void ato16(const byte* c, word16* wc_u16)
 /* convert opaque to 32 bit integer */
 WC_MISC_STATIC WC_INLINE void ato32(const byte* c, word32* wc_u32)
 {
-#ifdef WOLFSSL_USE_ALIGN
+#if defined(WOLFSSL_USE_ALIGN) || defined(WOLFSSL_WIDE_BYTE)
     *wc_u32 = ((word32)c[0] << 24) |
               ((word32)c[1] << 16) |
               ((word32)c[2] << 8) |
