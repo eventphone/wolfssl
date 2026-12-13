@@ -18465,7 +18465,8 @@ int TLSX_ParseVersion(WOLFSSL* ssl, const byte* input, word16 length,
         ato16(input + offset, &size);
         offset += OPAQUE16_LEN;
 
-        if (offset + size > length) {
+        /* offset <= length here; a sum could wrap where int has 16 bits. */
+        if (size > length - offset) {
             ret = BUFFER_ERROR;
             break;
         }
