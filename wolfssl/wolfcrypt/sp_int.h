@@ -119,7 +119,11 @@ extern "C" {
 #else
 
 /* 32-bit type */
-#if defined(WOLF_C89) && !defined(NO_64BIT) && \
+#if defined(NO_64BIT) && ULONG_MAX > 4294967295UL
+    /* A 64-bit unsigned long that NO_64BIT keeps wolfSSL from using:
+     * no other branch takes it. */
+    #define SP_ULONG_BITS    64
+#elif defined(WOLF_C89) && !defined(NO_64BIT) && \
         ULONG_MAX == 18446744073709551615UL
     #define SP_ULONG_BITS    64
 
