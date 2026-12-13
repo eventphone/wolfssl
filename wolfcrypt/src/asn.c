@@ -17818,6 +17818,13 @@ int ConfirmSignature(SignatureCtx* sigCtx,
                 if (ret != 0) {
                     goto exit_cs;
                 }
+            #ifdef WOLFSSL_NO_SHA1_CERT_SIGS
+                if (sigCtx->mgf == WC_MGF1SHA1) {
+                    WOLFSSL_MSG("MGF1 with SHA-1 not supported for "
+                                "certificate verification");
+                    ERROR_OUT(HASH_TYPE_E, exit_cs);
+                }
+            #endif
                 ret = RsaPssHashOidToSigOid(sigCtx->hash, &fakeSigOID);
                 if (ret != 0) {
                     goto exit_cs;
