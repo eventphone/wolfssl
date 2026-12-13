@@ -1477,7 +1477,7 @@ int GetASN_BitString(const byte* input, word32 idx, int length)
         return ASN_PARSE_E;
     }
     /* Ensure unused bits are zero. */
-    if ((byte)(input[idx + (word32)length - 1] << (8 - input[idx])) != 0) {
+    if (WC_OCTET(input[idx + (word32)length - 1] << (8 - input[idx])) != 0) {
     #ifdef WOLFSSL_DEBUG_ASN_TEMPLATE
         WOLFSSL_MSG_VSNPRINTF("BIT STRING unused bits used: %d %02x",
                 input[idx], input[idx + length - 1]);
@@ -4063,7 +4063,7 @@ int CheckBitString(const byte* input, word32* inOutIdx, int* len,
     if (b >= 0x08)
         return ASN_PARSE_E;
     if (b != 0) {
-        if ((byte)(input[idx + (word32)length - 1] << (8 - b)) != 0)
+        if (WC_OCTET(input[idx + (word32)length - 1] << (8 - b)) != 0)
             return ASN_PARSE_E;
     }
     idx++;
