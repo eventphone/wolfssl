@@ -27581,6 +27581,23 @@ int ParseCertRelative(DecodedCert* cert, int type, int verify,
 
     if (verify != NO_VERIFY && type != CA_TYPE && type != TRUSTED_PEER_TYPE) {
         if (cert->ca) {
+        #if defined(WOLFSSL_TRUST_ANCHOR_IN_CHAIN) && \
+            defined(WOLFSSL_SIGNER_DER_CERT)
+            /* A self-issued certificate in a peer's chain that is byte for
+             * byte the loaded trust anchor found for it is that anchor:
+             * trusted as loaded, so its self-signature decides nothing and
+             * isn't checked (it may use a hash refused for signatures). It
+             * counts as self-signed, as the anchor does. */
+            if (type == CHAIN_CERT_TYPE && cert->selfIssued &&
+                    cert->ca->derCert != NULL &&
+                    cert->ca->derCert->length == cert->maxIdx &&
+                    XMEMCMP(cert->ca->derCert->buffer, cert->source,
+                            cert->maxIdx) == 0) {
+                WOLFSSL_MSG("Chain cert is a loaded trust anchor");
+                cert->selfSigned = 1;
+            }
+            else
+        #endif
             /* VERIFY_OCSP_CERT is normally rewritten to VERIFY/VERIFY_OCSP
              * during the parse above, so it does not reach here. It still
              * belongs in this list: the parse block is skipped on re-entry
@@ -27710,6 +27727,11 @@ int ParseCertRelative(DecodedCert* cert, int type, int verify,
         cert->selfSigned = cert->selfIssued && sigKeySz == cert->pubKeySize &&
             XMEMCMP(sigKey, cert->publicKey, cert->pubKeySize) == 0;
     }
+#if defined(WOLFSSL_TRUST_ANCHOR_IN_CHAIN) && defined(WOLFSSL_SIGNER_DER_CERT)
+    else if (type == CHAIN_CERT_TYPE && cert->selfSigned) {
+        /* a loaded trust anchor sent in the chain, matched above */
+    }
+#endif
 #ifdef WOLFSSL_CA_NO_SELF_SIG_VERIFY
     /* A trusted CA without an AKID is taken as self signed, as OpenSSL does.
      * Loading many roots, such as the system CAs, skips one signature check

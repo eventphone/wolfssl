@@ -11980,6 +11980,64 @@ int test_tls13_cert_req_sigalgs(void)
     return EXPECT_RESULT();
 }
 
+/* WOLFSSL_TRUST_ANCHOR_IN_CHAIN: a self-signed root the server sends along
+ * with its chain that is byte for byte the client's loaded trust anchor ends
+ * the chain; its self-signature is not checked. The root here is SHA-1
+ * self-signed, so with WOLFSSL_NO_SHA1_CERT_SIGS the handshake passes only
+ * through that rule. */
+int test_tls13_trust_anchor_in_chain(void)
+{
+    EXPECT_DECLS;
+#if defined(WOLFSSL_TRUST_ANCHOR_IN_CHAIN) && \
+    defined(WOLFSSL_SIGNER_DER_CERT) && defined(WOLFSSL_TLS13) && \
+    defined(HAVE_MANUAL_MEMIO_TESTS_DEPENDENCIES) && !defined(NO_CERTS) && \
+    !defined(NO_RSA) && !defined(NO_SHA) && !defined(WOLFSSL_NO_SIGALG) && \
+    !defined(NO_WOLFSSL_CLIENT) && !defined(NO_WOLFSSL_SERVER) && \
+    !defined(NO_FILESYSTEM) && defined(WOLFSSL_PEM_TO_DER)
+    WOLFSSL_CTX *ctx_c = NULL, *ctx_s = NULL;
+    WOLFSSL     *ssl_c = NULL, *ssl_s = NULL;
+    struct test_memio_ctx test_ctx;
+    /* A SHA-256 leaf, then its SHA-1 self-signed root. */
+    const char* chainFile = "./certs/server-cert-sha1-root.pem";
+    static const char beginCert[] = "-----BEGIN CERTIFICATE-----";
+    byte*       chainBuf = NULL;
+    size_t      chainSz = 0;
+    size_t      rootOff = 0;
+    size_t      i;
+
+    ExpectIntEQ(load_file(chainFile, &chainBuf, &chainSz), 0);
+    /* The root is the file's second certificate. */
+    for (i = 1; EXPECT_SUCCESS() && i + sizeof(beginCert) - 1 <= chainSz; i++) {
+        if (XMEMCMP(chainBuf + i, beginCert, sizeof(beginCert) - 1) == 0) {
+            rootOff = i;
+            break;
+        }
+    }
+    ExpectIntGT(rootOff, 0);
+
+    XMEMSET(&test_ctx, 0, sizeof(test_ctx));
+    ExpectIntEQ(test_memio_setup(&test_ctx, &ctx_c, &ctx_s, &ssl_c, &ssl_s,
+        wolfTLSv1_3_client_method, wolfTLSv1_3_server_method), 0);
+    /* The client verifies (OPENSSL_COMPATIBLE_DEFAULTS turns that off) and
+     * trusts that root only. */
+    if (EXPECT_SUCCESS())
+        wolfSSL_set_verify(ssl_c, WOLFSSL_VERIFY_PEER, NULL);
+    ExpectIntEQ(wolfSSL_CTX_UnloadCAs(ctx_c), WOLFSSL_SUCCESS);
+    ExpectIntEQ(wolfSSL_CTX_load_verify_buffer(ctx_c, chainBuf + rootOff,
+        (long)(chainSz - rootOff), WOLFSSL_FILETYPE_PEM), WOLFSSL_SUCCESS);
+    ExpectIntEQ(wolfSSL_use_certificate_chain_file(ssl_s, chainFile),
+        WOLFSSL_SUCCESS);
+    ExpectIntEQ(test_memio_do_handshake(ssl_c, ssl_s, 10, NULL), 0);
+
+    XFREE(chainBuf, NULL, DYNAMIC_TYPE_TMP_BUFFER);
+    wolfSSL_free(ssl_c);
+    wolfSSL_free(ssl_s);
+    wolfSSL_CTX_free(ctx_c);
+    wolfSSL_CTX_free(ctx_s);
+#endif
+    return EXPECT_RESULT();
+}
+
 /* RFC 8446 Section 4.4.2.2: the chain a server sends MUST NOT be SHA-1 signed
  * unless the client's advertisement permits SHA-1. */
 int test_tls13_sha1_cert_chain(void)
