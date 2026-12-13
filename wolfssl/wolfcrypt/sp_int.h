@@ -119,7 +119,16 @@ extern "C" {
 #else
 
 /* 32-bit type */
-#if defined(NO_64BIT) && ULONG_MAX > 4294967295UL
+#if defined(NO_64BIT) && ULONG_MAX == 4294967295UL
+    /* Decided before any 64-bit literal: preprocessors with 32-bit
+     * arithmetic reject those even in operands they never evaluate. */
+    #define SP_ULONG_BITS    32
+
+    #if ULONG_MAX > UINT_MAX
+        typedef unsigned long sp_uint32;
+        typedef          long  sp_int32;
+    #endif
+#elif defined(NO_64BIT) && ULONG_MAX > 4294967295UL
     /* A 64-bit unsigned long that NO_64BIT keeps wolfSSL from using:
      * no other branch takes it. */
     #define SP_ULONG_BITS    64
@@ -156,7 +165,8 @@ extern "C" {
 #endif
 
 /* 64-bit type */
-#ifdef ULLONG_MAX
+/* Not with NO_64BIT: the tests below hold 64-bit literals. */
+#if defined(ULLONG_MAX) && !defined(NO_64BIT)
     #if defined(WOLF_C89) && ULLONG_MAX == 18446744073709551615UL
         #define SP_ULLONG_BITS    64
 
@@ -595,7 +605,10 @@ typedef struct sp_dh_ctx {
     /* Maximum value in an sp_int_word. */
     #define SP_INT_WORD_MAX         ((1 << (SP_WORD_SIZE * 2)) - 1)
 
-    #if SP_MUL_SQR_MAX_PARTIAL > SP_INT_WORD_MAX
+    /* SP_MUL_SQR_MAX_PARTIAL > SP_INT_WORD_MAX, that is
+     * digits * (2^w - 1) > 2^2w - 1, written as digits > 2^w + 1 so that
+     * no operand needs more than 32 bits. */
+    #if SP_MUL_SQR_DIGITS > ((1L << SP_WORD_SIZE) + 1)
         /* The sum of the partials in the multiplication/square can exceed the
          * size of a word. This will overflow the word and loose data.
          * Use an implementation that handles carry after every add and uses an
