@@ -18370,6 +18370,16 @@ int sp_sqrmod(const sp_int* a, const sp_int* m, sp_int* r)
  * Montgomery functions
  **********************/
 
+/* Product of two digits, modulo the digit size. With 16-bit digits and a
+ * 32-bit int, digits are promoted to (signed) int and their product can
+ * overflow it, so it is taken in sp_int_word there. */
+#if SP_WORD_SIZE <= 16
+    #define SP_DIGIT_MUL(a, b) \
+        ((sp_int_digit)((sp_int_word)(a) * (sp_int_word)(b)))
+#else
+    #define SP_DIGIT_MUL(a, b) ((sp_int_digit)((a) * (b)))
+#endif
+
 #if defined(WOLFSSL_SP_MATH_ALL) || defined(WOLFSSL_HAVE_SP_DH) || \
     defined(WOLFCRYPT_HAVE_ECCSI) || defined(WOLFCRYPT_HAVE_SAKKE) || \
     defined(OPENSSL_ALL)
@@ -18617,7 +18627,7 @@ static int _sp_mont_red(sp_int* a, const sp_int* m, sp_int_digit mp, int ct)
     /* Special case when modulus is 1 digit or less. */
     if (m->used <= 1) {
         /* mu = (mp * DigitMask(a, i)) & WORD_MASK */
-        mu = mp * a->dp[0];
+        mu = SP_DIGIT_MUL(mp, a->dp[0]);
         /* a += mu * m */
         w = a->dp[0];
         w += (sp_int_word)mu * m->dp[0];
@@ -18645,7 +18655,7 @@ static int _sp_mont_red(sp_int* a, const sp_int* m, sp_int_digit mp, int ct)
             unsigned int j;
 
             /* 2.1. mu = (mp * DigitMask(a, i)) & WORD_MASK */
-            mu = mp * a->dp[i];
+            mu = SP_DIGIT_MUL(mp, a->dp[i]);
             /* 2.2. If i == NumDigits(m)-1 and mask != 0 then mu & = mask */
             if ((i == (unsigned int)m->used - 1) && (mask != 0)) {
                 mu &= mask;
@@ -19108,19 +19118,19 @@ int sp_mont_red_ex(sp_int* a, const sp_int* m, sp_int_digit mp, int ct)
 static void _sp_mont_setup(const sp_int* m, sp_int_digit* rho)
 {
     sp_int_digit d = m->dp[0];
-    sp_int_digit x = (3 * d) ^ 2;
-    sp_int_digit y = 1 - d * x;
+    sp_int_digit x = (sp_int_digit)(SP_DIGIT_MUL(3, d) ^ 2);
+    sp_int_digit y = (sp_int_digit)(1 - SP_DIGIT_MUL(d, x));
 
 #if SP_WORD_SIZE >= 16
-    x *= 1 + y; y *= y;
+    x = SP_DIGIT_MUL(x, 1 + y); y = SP_DIGIT_MUL(y, y);
 #endif
 #if SP_WORD_SIZE >= 32
-    x *= 1 + y; y *= y;
+    x = SP_DIGIT_MUL(x, 1 + y); y = SP_DIGIT_MUL(y, y);
 #endif
 #if SP_WORD_SIZE >= 64
-    x *= 1 + y; y *= y;
+    x = SP_DIGIT_MUL(x, 1 + y); y = SP_DIGIT_MUL(y, y);
 #endif
-    x *= 1 + y;
+    x = SP_DIGIT_MUL(x, 1 + y);
 
     /* rho = -1/m mod d, subtract x (unsigned) from 0, assign negative */
     *rho = (sp_int_digit)((sp_int_sdigit)0 - (sp_int_sdigit)x);
