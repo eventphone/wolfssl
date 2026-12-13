@@ -205,7 +205,7 @@ int wc_Chacha_SetKey(ChaCha* ctx, const byte* key, word32 keySz)
     !defined(USE_RISCV_CHACHA_SPEEDUP)
     const word32* constants;
     const byte*   k;
-#ifdef XSTREAM_ALIGN
+#if defined(XSTREAM_ALIGN) && !defined(WOLFSSL_WIDE_BYTE)
     word32 alignKey[8];
 #endif
 #endif
@@ -227,7 +227,10 @@ int wc_Chacha_SetKey(ChaCha* ctx, const byte* key, word32 keySz)
 #if (!defined(USE_ARM_CHACHA_SPEEDUP) || defined(WOLFSSL_ARM_CHACHA_NEED_C)) && \
     !defined(USE_RISCV_CHACHA_SPEEDUP)
     {
-#ifdef XSTREAM_ALIGN
+#if defined(XSTREAM_ALIGN) && !defined(WOLFSSL_WIDE_BYTE)
+    /* With WOLFSSL_WIDE_BYTE the key holds one octet per cell, which
+     * U8TO32_LITTLE() reads octet by octet, so it needs no alignment; and
+     * alignKey's 8 word32s would hold only half of its 32 cells. */
     if ((wc_ptr_t)key % 4) {
         WOLFSSL_MSG("wc_ChachaSetKey unaligned key");
         XMEMCPY(alignKey, key, keySz);
