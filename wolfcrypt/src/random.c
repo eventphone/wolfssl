@@ -3115,10 +3115,15 @@ static WARN_UNUSED_RESULT int _InitRng(WC_RNG* rng,
         }
 
         if (ret == 0) {
+            /* Set before the call, as for drbg_instantiated: a failed
+             * instantiate still leaves V in the state, and the failure
+             * arm below must uninstantiate it.  (The scratch is
+             * NULL-seeded, so the stranded state would be a public
+             * constant -- wiped anyway, for uniformity of the
+             * invariant.) */
+            drbg_scratch_instantiated = 1;
             ret = Hash_DRBG_Instantiate((DRBG_internal *)rng->drbg_scratch,
                         NULL, 0, NULL, 0, NULL, 0, rng->heap, devId);
-            if (ret == 0)
-                drbg_scratch_instantiated = 1;
         }
 
         if (ret == 0) {
@@ -3164,10 +3169,10 @@ static WARN_UNUSED_RESULT int _InitRng(WC_RNG* rng,
         }
 
         if (ret == 0) {
+            /* Set before the call -- see the SHA-256 scratch arm. */
+            drbg_scratch_instantiated = 1;
             ret = Hash512_DRBG_Instantiate(rng->drbg512_scratch,
                         NULL, 0, NULL, 0, NULL, 0, rng->heap, devId);
-            if (ret == 0)
-                drbg_scratch_instantiated = 1;
         }
 
         if (ret == 0) {
@@ -3288,6 +3293,9 @@ static WARN_UNUSED_RESULT int _InitRng(WC_RNG* rng,
         /* Instantiate the DRBG */
 
         if (ret == DRBG_SUCCESS) {
+            /* Set before the call: a failed instantiate still leaves V in
+             * the state, and the failure arm below must uninstantiate it. */
+            drbg_instantiated = 1;
 #ifndef NO_SHA256
             if (rng->drbgType == WC_DRBG_SHA256)
                 ret = Hash_DRBG_Instantiate((DRBG_internal *)rng->drbg,
@@ -3309,8 +3317,6 @@ static WARN_UNUSED_RESULT int _InitRng(WC_RNG* rng,
                 #endif
                     nonce, nonceSz, perso, persoSz, rng->heap, devId);
 #endif
-            if (ret == 0)
-                drbg_instantiated = 1;
         }
     } /* ret == 0 */
 
