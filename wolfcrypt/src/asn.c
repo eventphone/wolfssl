@@ -8787,7 +8787,18 @@ static int DecodeRsaPssParams(const byte* params, word32 sz,
     }
 #endif
     if (ret == 0) {
-        *saltLen = sLen;
+    #if defined(INT_MAX) && INT_MAX < 0xFFFF
+        /* Where int has 16 bits, a saltLength from 0x8000 on would turn
+         * negative: -1 means the hash's length. */
+        if (sLen > (word16)INT_MAX) {
+            WOLFSSL_MSG("DecodeRsaPssParams: saltLength too big for int");
+            ret = ASN_PARSE_E;
+        }
+        else
+    #endif
+        {
+            *saltLen = sLen;
+        }
     }
 
     FREE_ASNGETDATA(dataASN, NULL);
