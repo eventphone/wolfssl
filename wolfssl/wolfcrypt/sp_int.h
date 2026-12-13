@@ -979,6 +979,11 @@ while (0)
     #define WOLF_BIGINT_DEFINED
 #endif
 
+/* Size of a digit in chars, for the memory functions. SP_WORD_SIZEOF is
+ * its size in octets, which is larger where a char holds more than an octet
+ * (WOLFSSL_WIDE_BYTE). */
+#define SP_DIGIT_MEM_SZ ((word32)sizeof(sp_int_digit))
+
 #if SP_INT_DIGITS < (65536 / SP_WORD_SIZEOF)
 /* Type for number of digits. */
 typedef word16       sp_size_t;

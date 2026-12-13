@@ -5420,7 +5420,7 @@ void sp_forcezero(sp_int* a)
     /* Zeroize when a valid pointer passed in. */
     if (a != NULL) {
         /* Ensure all data zeroized - data not zeroed when used decreases. */
-        ForceZero(a->dp, a->size * (word32)SP_WORD_SIZEOF);
+        ForceZero(a->dp, a->size * SP_DIGIT_MEM_SZ);
         /* Set back to zero. */
     #ifdef HAVE_WOLF_BIGINT
         /* Zeroize the raw data as well. */
@@ -5447,7 +5447,7 @@ static void _sp_copy(const sp_int* a, sp_int* r)
         r->dp[0] = 0;
     }
     else {
-        XMEMCPY(r->dp, a->dp, a->used * (word32)SP_WORD_SIZEOF);
+        XMEMCPY(r->dp, a->dp, a->used * SP_DIGIT_MEM_SZ);
     }
     /* Set number of used words in result. */
     r->used = a->used;/* // NOLINT(clang-analyzer-core.uninitialized.Assign) */
@@ -8571,9 +8571,9 @@ int sp_lshd(sp_int* a, int s)
     }
     if (err == MP_OKAY) {
         /* Move up digits. */
-        XMEMMOVE(a->dp + s, a->dp, a->used * (word32)SP_WORD_SIZEOF);
+        XMEMMOVE(a->dp + s, a->dp, a->used * SP_DIGIT_MEM_SZ);
         /* Back fill with zeros. */
-        XMEMSET(a->dp, 0, (size_t)s * SP_WORD_SIZEOF);
+        XMEMSET(a->dp, 0, (size_t)s * SP_DIGIT_MEM_SZ);
         /* Update used. */
         a->used = (sp_size_t)(a->used + s);
         /* Remove leading zeros. */
@@ -8639,13 +8639,13 @@ static int sp_lshb(sp_int* a, int n)
             /* Only digits to move and ensure not zero. */
             else if (s > 0) {
                 /* Move up digits. */
-                XMEMMOVE(a->dp + s, a->dp, a->used * (word32)SP_WORD_SIZEOF);
+                XMEMMOVE(a->dp + s, a->dp, a->used * SP_DIGIT_MEM_SZ);
             }
 
             /* Update used digit count. */
             a->used = (sp_size_t)(a->used + s);
             /* Back fill with zeros. */
-            XMEMSET(a->dp, 0, (word32)SP_WORD_SIZEOF * s);
+            XMEMSET(a->dp, 0, SP_DIGIT_MEM_SZ * s);
         }
     }
 
@@ -8722,10 +8722,10 @@ int sp_rshb(const sp_int* a, int n, sp_int* r)
             r->used = (sp_size_t)(a->used - i);
             /* Move digits down. */
             if (r == a) {
-                XMEMMOVE(r->dp, r->dp + i, (word32)SP_WORD_SIZEOF * r->used);
+                XMEMMOVE(r->dp, r->dp + i, SP_DIGIT_MEM_SZ * r->used);
             }
             else {
-                XMEMCPY(r->dp, a->dp + i, (word32)SP_WORD_SIZEOF * r->used);
+                XMEMCPY(r->dp, a->dp + i, SP_DIGIT_MEM_SZ * r->used);
             }
         }
         else {
@@ -9527,7 +9527,7 @@ static int _sp_mul(const sp_int* a, const sp_int* b, sp_int* r)
     #endif
         for (k = 1; (int)k <= ((int)a->used - 1) + ((int)b->used - 1); k++) {
             i = (sp_size_t)(k - (b->used - 1));
-            i &= (sp_size_t)(((unsigned int)i >> (sizeof(i) * 8 - 1)) - 1U);
+            i &= (sp_size_t)(((unsigned int)i >> (sizeof(i) * CHAR_BIT - 1)) - 1U);
             j = (int)(k - i);
             for (; (i < a->used) && (j >= 0); i++, j--) {
                 w = (sp_int_word)a->dp[i] * b->dp[j];
@@ -15269,7 +15269,7 @@ int sp_mod_2d(const sp_int* a, int e, sp_int* r)
         /* Copy a into r if not same pointer. */
         if (a != r) {
             sp_size_t cnt = (a->used < digits) ? a->used : digits;
-            XMEMCPY(r->dp, a->dp, cnt * (word32)SP_WORD_SIZEOF);
+            XMEMCPY(r->dp, a->dp, cnt * SP_DIGIT_MEM_SZ);
             r->used = a->used;
         #ifdef WOLFSSL_SP_INT_NEGATIVE
             r->sign = a->sign;
@@ -18842,7 +18842,7 @@ int sp_to_unsigned_bin_len(const sp_int* a, byte* out, int outSz)
                 sp_int_digit d = a->dp[i];
                 /* Place each byte of a digit into the buffer. */
                 for (b = 0; b < SP_WORD_SIZE; b += 8) {
-                    out[j--] = (byte)d;
+                    out[j--] = WC_OCTET(d);
                     d >>= 8;
                     /* Stop if the output buffer is filled. */
                     if (j < 0) {
@@ -18925,7 +18925,7 @@ int sp_to_unsigned_bin_len_ct(const sp_int* a, byte* out, int outSz)
             d = a->dp[idx];
             /* Place each byte of a digit into the buffer. */
             for (b = 0; (j >= 0) && (b < SP_WORD_SIZEOF); b++) {
-                out[j--] = (byte)(d & mask);
+                out[j--] = WC_OCTET(d & mask);
                 d >>= 8;
             }
         }
