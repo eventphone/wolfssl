@@ -1749,6 +1749,32 @@ WOLFSSL_API void wolfSSL_CTX_set_cert_verify_callback(WOLFSSL_CTX* ctx,
 WOLFSSL_API void wolfSSL_set_verify(WOLFSSL* ssl, int mode, VerifyCallback verify_callback);
 WOLFSSL_API void wolfSSL_set_verify_result(WOLFSSL* ssl, long v);
 
+#ifdef WOLFSSL_CHAIN_ANCHOR_CB
+/* Called once per handshake for each certificate of the peer's chain, from
+ * the leaf (depth 0) up, before any of them is verified. der and derSz are
+ * the certificate as the peer sent it, subject its subject name as text.
+ * Returns 1 if the certificate is a trust anchor for this connection
+ * (ignored at depth 0), 0 if not, or a negative value to abort the
+ * handshake with VERIFY_CERT_ERROR. The lowest depth above the leaf that
+ * returns 1 becomes the anchor. */
+typedef int (*WolfSSL_ChainAnchorCb)(WOLFSSL* ssl, int depth,
+    const unsigned char* der, unsigned int derSz, const char* subject,
+    void* ctx);
+/* Sets cb (NULL removes it) for ssl. The anchor must be a CA within its
+ * dates; its signature isn't checked, and only the certificates below it
+ * are verified. It is added to the certificate manager of ssl's CTX as a
+ * CA, alongside any CAs already loaded there (they still count), and stays
+ * there after the handshake, as do the intermediates verified under it.
+ * For trust that holds for one connection only, use a CTX per connection
+ * and unload its CAs and intermediate certificates after the handshake
+ * (wolfSSL_CertManagerUnloadCAs(),
+ * wolfSSL_CertManagerUnloadIntermediateCerts()). With CRL checking of the
+ * whole chain, nothing at or above the anchor is checked for revocation.
+ * Not called with WOLFSSL_VERIFY_NONE. */
+WOLFSSL_API int wolfSSL_set_chain_anchor_cb(WOLFSSL* ssl,
+    WolfSSL_ChainAnchorCb cb, void* ctx);
+#endif
+
 #if defined(OPENSSL_EXTRA) && !defined(NO_CERTS) && \
     defined(WOLFSSL_TLS13) && defined(WOLFSSL_POST_HANDSHAKE_AUTH)
 WOLFSSL_API int wolfSSL_verify_client_post_handshake(WOLFSSL* ssl);

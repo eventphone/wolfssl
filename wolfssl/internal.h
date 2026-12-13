@@ -2905,6 +2905,9 @@ typedef struct ProcPeerCertArgs {
 #ifdef WOLFSSL_TRUST_PEER_CERT
     word16 haveTrustPeer:1; /* was cert verified by loaded trusted peer cert */
 #endif
+#ifdef WOLFSSL_CHAIN_ANCHOR_CB
+    word16 chainAnchorDone:1; /* chain anchor callback has run */
+#endif
 } ProcPeerCertArgs;
 WOLFSSL_LOCAL int DoVerifyCallback(WOLFSSL_CERT_MANAGER* cm, WOLFSSL* ssl,
         int cert_err, ProcPeerCertArgs* args);
@@ -6646,6 +6649,10 @@ struct WOLFSSL {
     WC_RNG*         rng;
     void*           verifyCbCtx;        /* cert verify callback user ctx*/
     VerifyCallback  verifyCallback;     /* cert verification callback */
+#ifdef WOLFSSL_CHAIN_ANCHOR_CB
+    WolfSSL_ChainAnchorCb chainAnchorCb; /* picks the peer chain's anchor */
+    void*           chainAnchorCtx;     /* its user ctx */
+#endif
     void*           heap;               /* for user overrides */
 #ifdef HAVE_WRITE_DUP
     WriteDup*       dupWrite;           /* valid pointer indicates ON */

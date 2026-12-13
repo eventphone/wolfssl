@@ -3992,6 +3992,24 @@ int wolfSSL_check_ip_address(WOLFSSL* ssl, const char* ipaddr)
     return WOLFSSL_SUCCESS;
 }
 
+#ifdef WOLFSSL_CHAIN_ANCHOR_CB
+/* call before SSL_connect: cb picks this connection's trust anchor from the
+   peer's chain (see WolfSSL_ChainAnchorCb). NULL removes it. */
+int wolfSSL_set_chain_anchor_cb(WOLFSSL* ssl, WolfSSL_ChainAnchorCb cb,
+    void* ctx)
+{
+    WOLFSSL_ENTER("wolfSSL_set_chain_anchor_cb");
+
+    if (ssl == NULL)
+        return BAD_FUNC_ARG;
+
+    ssl->chainAnchorCb = cb;
+    ssl->chainAnchorCtx = ctx;
+
+    return WOLFSSL_SUCCESS;
+}
+#endif /* WOLFSSL_CHAIN_ANCHOR_CB */
+
 #if defined(SESSION_CERTS) && defined(OPENSSL_EXTRA)
 const char *wolfSSL_get0_peername(WOLFSSL *ssl) {
     if (ssl == NULL) {

@@ -18226,6 +18226,96 @@ static int CheckPeerHostName(DecodedCert* dCert, const char* name)
 }
 #endif /* OPENSSL_EXTRA && !NO_CERTS */
 
+#ifdef WOLFSSL_CHAIN_ANCHOR_CB
+/* Asks the application's chain anchor callback about each certificate of the
+ * peer's chain, leaf first, before any of them is verified. The lowest one
+ * above the leaf the callback trusts becomes this connection's trust anchor:
+ * it must be a CA, its dates must hold, and it is added to the certificate
+ * manager as a user CA without checking its signature. args->count is cut to
+ * its depth, so only the certificates below it are verified; nothing at or
+ * above it is used. When the callback trusts none, the chain is processed as
+ * without it.
+ * Returns 0, or the error that fails the handshake. */
+static int ProcessPeerCertsChainAnchor(WOLFSSL* ssl, ProcPeerCertArgs* args)
+{
+    int ret = 0;
+    int depth;
+    int anchorDepth = 0;
+    int trusted;
+    buffer* cert;
+    DerBuffer* add = NULL;
+#ifdef WOLFSSL_SMALL_STACK
+    DecodedCert* dCert;
+#else
+    DecodedCert  dCert[1];
+#endif
+
+#ifdef WOLFSSL_SMALL_STACK
+    dCert = (DecodedCert*)XMALLOC(sizeof(DecodedCert), ssl->heap,
+                                  DYNAMIC_TYPE_DCERT);
+    if (dCert == NULL)
+        return MEMORY_E;
+#endif
+    XMEMSET(dCert, 0, sizeof(DecodedCert));
+
+    for (depth = 0; depth < args->totalCerts; depth++) {
+        cert = &args->certs[depth];
+        /* the callback takes the length as an unsigned int */
+        if ((word32)(unsigned int)cert->length != cert->length) {
+            ret = BUFFER_E;
+            break;
+        }
+
+        /* Parsed only, nothing verified. Above the leaf each certificate
+         * is parsed as a CA candidate, as AddCA() parses it. */
+        InitDecodedCert(dCert, cert->buffer, cert->length, ssl->heap);
+        ret = ParseCertRelative(dCert, depth == 0 ? CERT_TYPE : CA_TYPE,
+                                NO_VERIFY, SSL_CM(ssl), NULL);
+        if (ret == 0) {
+            trusted = ssl->chainAnchorCb(ssl, depth, cert->buffer,
+                (unsigned int)cert->length, dCert->subject,
+                ssl->chainAnchorCtx);
+            if (trusted < 0) {
+                WOLFSSL_MSG("Chain anchor callback aborted the handshake");
+                ret = VERIFY_CERT_ERROR;
+            }
+            else if (trusted == 1 && depth > 0 && anchorDepth == 0) {
+                anchorDepth = depth;
+                if (!dCert->isCA) {
+                    WOLFSSL_MSG("Chain anchor is not a CA");
+                    ret = NOT_CA_ERROR;
+                }
+            }
+        }
+        FreeDecodedCert(dCert);
+        if (ret != 0)
+            break;
+    }
+
+#ifdef WOLFSSL_SMALL_STACK
+    XFREE(dCert, ssl->heap, DYNAMIC_TYPE_DCERT);
+#endif
+
+    if (ret == 0 && anchorDepth > 0) {
+        cert = &args->certs[anchorDepth];
+        ret = AllocDer(&add, cert->length, CA_TYPE, ssl->heap);
+        if (ret == 0) {
+            XMEMCPY(add->buffer, cert->buffer, cert->length);
+            /* VERIFY: the CA's dates and key size are checked; a CA_TYPE
+             * certificate's signature isn't. */
+            WOLFSSL_MSG("Adding the chain anchor as a user CA");
+            ret = AddCA(SSL_CM(ssl), &add, WOLFSSL_USER_CA, VERIFY);
+            if (ret == WOLFSSL_SUCCESS)
+                ret = 0;
+        }
+        if (ret == 0)
+            args->count = anchorDepth;
+    }
+
+    return ret;
+}
+#endif /* WOLFSSL_CHAIN_ANCHOR_CB */
+
 int ProcessPeerCerts(WOLFSSL* ssl, byte* input, word32* inOutIdx,
                      word32 totalSz)
 {
@@ -18520,6 +18610,22 @@ int ProcessPeerCerts(WOLFSSL* ssl, byte* input, word32* inOutIdx,
         case TLS_ASYNC_BUILD:
         {
             if (args->count > 0) {
+
+            #ifdef WOLFSSL_CHAIN_ANCHOR_CB
+                /* let the application pick the anchor, once per handshake */
+                if (!args->chainAnchorDone) {
+                    args->chainAnchorDone = 1;
+                    if (ssl->chainAnchorCb != NULL &&
+                            !ssl->options.verifyNone) {
+                        ret = ProcessPeerCertsChainAnchor(ssl, args);
+                        if (ret != 0) {
+                            WOLFSSL_ERROR_VERBOSE(ret);
+                            DoCertFatalAlert(ssl, ret);
+                            goto exit_ppc;
+                        }
+                    }
+                }
+            #endif
 
                 /* check for trusted peer and get untrustedDepth */
             #if defined(WOLFSSL_TRUST_PEER_CERT) || defined(OPENSSL_EXTRA)
