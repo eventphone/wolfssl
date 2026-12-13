@@ -444,7 +444,7 @@ static void raw_add(byte *x, const byte *p)
 
     for (i = 0; i < F25519_SIZE; i++) {
         c += ((word16)x[i]) + ((word16)p[i]);
-        x[i] = (byte)c;
+        x[i] = WC_OCTET(c);
         c >>= 8;
     }
 }
@@ -458,7 +458,7 @@ static void raw_try_sub(byte *x, const byte *p)
 
     for (i = 0; i < F25519_SIZE; i++) {
         c = ((word16)x[i]) - ((word16)p[i]) - c;
-        minusp[i] = (byte)c;
+        minusp[i] = WC_OCTET(c);
         c = (c >> 8) & 1;
     }
 
@@ -533,7 +533,7 @@ void fprime_mul(byte *r, const byte *a, const byte *b,
 
         for (j = 0; j < F25519_SIZE; j++) {
             c |= ((word16)r[j]) << 1;
-            r[j] = (byte)c;
+            r[j] = WC_OCTET(c);
             c >>= 8;
         }
         raw_try_sub(r, modulus);
@@ -551,7 +551,7 @@ void fe_load(byte *x, word32 c)
     word32 i;
 
     for (i = 0; i < sizeof(c); i++) {
-        x[i] = (byte)c;
+        x[i] = WC_OCTET(c);
         c >>= 8;
     }
 
@@ -572,7 +572,7 @@ void fe_normalize(byte *x)
 
     for (i = 0; i < F25519_SIZE; i++) {
         c += x[i];
-        x[i] = (byte)c;
+        x[i] = WC_OCTET(c);
         c >>= 8;
     }
 
@@ -584,12 +584,12 @@ void fe_normalize(byte *x)
 
     for (i = 0; i + 1 < F25519_SIZE; i++) {
         c += x[i];
-        minusp[i] = (byte)c;
+        minusp[i] = WC_OCTET(c);
         c >>= 8;
     }
 
     c += ((word16)x[i]) - 128;
-    minusp[31] = (byte)c;
+    minusp[31] = WC_OCTET(c);
 
     /* Load x-p if no underflow */
     fe_select(x, minusp, x, (c >> 15) & 1);
@@ -618,7 +618,7 @@ void lm_add(byte* r, const byte* a, const byte* b)
     for (i = 0; i < F25519_SIZE; i++) {
         c >>= 8;
         c += ((word16)a[i]) + ((word16)b[i]);
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
     }
 
     /* Reduce with 2^255 = 19 mod p */
@@ -627,7 +627,7 @@ void lm_add(byte* r, const byte* a, const byte* b)
 
     for (i = 0; i < F25519_SIZE; i++) {
         c += r[i];
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
         c >>= 8;
     }
 }
@@ -642,7 +642,7 @@ void lm_sub(byte* r, const byte* a, const byte* b)
     c = 218;
     for (i = 0; i + 1 < F25519_SIZE; i++) {
         c += 65280 + ((word32)a[i]) - ((word32)b[i]);
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
         c >>= 8;
     }
 
@@ -652,7 +652,7 @@ void lm_sub(byte* r, const byte* a, const byte* b)
 
     for (i = 0; i < F25519_SIZE; i++) {
         c += r[i];
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
         c >>= 8;
     }
 }
@@ -667,7 +667,7 @@ void lm_neg(byte* r, const byte* a)
     c = 218;
     for (i = 0; i + 1 < F25519_SIZE; i++) {
         c += 65280 - ((word32)a[i]);
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
         c >>= 8;
     }
 
@@ -677,7 +677,7 @@ void lm_neg(byte* r, const byte* a)
 
     for (i = 0; i < F25519_SIZE; i++) {
         c += r[i];
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
         c >>= 8;
     }
 }
@@ -699,7 +699,7 @@ void fe_mul__distinct(byte *r, const byte *a, const byte *b)
             c += ((word32)a[j]) *
                 ((word32)b[i + F25519_SIZE - j]) * 38;
 
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
     }
 
     r[31] &= 127;
@@ -707,7 +707,7 @@ void fe_mul__distinct(byte *r, const byte *a, const byte *b)
 
     for (i = 0; i < F25519_SIZE; i++) {
         c += r[i];
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
         c >>= 8;
     }
 }
@@ -730,7 +730,7 @@ void fe_mul_c(byte *r, const byte *a, word32 b)
     for (i = 0; i < F25519_SIZE; i++) {
         c >>= 8;
         c += b * ((word32)a[i]);
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
     }
 
     r[31] &= 127;
@@ -739,7 +739,7 @@ void fe_mul_c(byte *r, const byte *a, word32 b)
 
     for (i = 0; i < F25519_SIZE; i++) {
         c += r[i];
-        r[i] = (byte)c;
+        r[i] = WC_OCTET(c);
         c >>= 8;
     }
 }
