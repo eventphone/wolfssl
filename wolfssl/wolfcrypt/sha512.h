@@ -146,6 +146,8 @@
      !defined(NO_WOLFSSL_RENESAS_FSPSM_HASH)
     #include "wolfssl/wolfcrypt/port/Renesas/renesas_fspsm_internal.h"
 
+#elif defined(WOLFSSL_USER_SHA512)
+    #include "user_sha512.h"
 #else
 #if defined(WOLFSSL_SE050) && defined(WOLFSSL_SE050_HASH)
     #include "wolfssl/wolfcrypt/port/nxp/se050_port.h"
