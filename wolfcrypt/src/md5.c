@@ -194,14 +194,29 @@ static int Transform_Len(wc_Md5* md5, const byte* data, word32 len)
 #define F3(x, y, z) ((x) ^ (y) ^ (z))
 #define F4(x, y, z) ((y) ^ ((x) | ~(z)))
 
+#ifdef WOLFSSL_WIDE_BYTE
+/* CHAR_BIT != 8: the block holds one octet per cell; Transform() packs it
+ * into little-endian words first. */
+#define MD5STEP(f, w, x, y, z, data, addend, s) \
+    (w) = (rotlFixed((w) + f(x, y, z) + (data) + (addend), s) + (x))
+#else
 #define MD5STEP(f, w, x, y, z, data, addend, s) \
     (w) = (rotlFixed((w) + f(x, y, z) + \
                      readUnalignedWord32((const byte *)&(data)) + (addend), \
                      s) + (x))
+#endif
 
 static int Transform(wc_Md5* md5, const byte* data)
 {
+#ifdef WOLFSSL_WIDE_BYTE
+    word32 buffer[WC_MD5_BLOCK_SIZE / 4];
+    int i;
+
+    for (i = 0; i < WC_MD5_BLOCK_SIZE / 4; i++)
+        buffer[i] = readUnalignedWord32(&data[i * 4]);
+#else
     const word32* buffer = (const word32*)data;
+#endif
     /* Copy context->state[] to working vars  */
     word32 a = md5->digest[0];
     word32 b = md5->digest[1];
@@ -380,7 +395,8 @@ int wc_Md5Update(wc_Md5* md5, const byte* data, word32 len)
         len          -= blocksLen;
 
         if (md5->buffLen == WC_MD5_BLOCK_SIZE) {
-        #if defined(BIG_ENDIAN_ORDER) && !defined(FREESCALE_MMCAU_SHA)
+        #if defined(BIG_ENDIAN_ORDER) && !defined(FREESCALE_MMCAU_SHA) && \
+            !defined(WOLFSSL_WIDE_BYTE)
             ByteReverseWords(md5->buffer, md5->buffer, WC_MD5_BLOCK_SIZE);
         #endif
 
@@ -411,7 +427,8 @@ int wc_Md5Update(wc_Md5* md5, const byte* data, word32 len)
         word32* local32 = md5->buffer;
         /* optimization to avoid memcpy if data pointer is properly aligned */
         /* Big Endian requires byte swap, so can't use data directly */
-    #if defined(WC_HASH_DATA_ALIGNMENT) && !defined(BIG_ENDIAN_ORDER)
+    #if defined(WC_HASH_DATA_ALIGNMENT) && !defined(BIG_ENDIAN_ORDER) && \
+        !defined(WOLFSSL_WIDE_BYTE)
         if (((wc_ptr_t)data % WC_HASH_DATA_ALIGNMENT) == 0) {
             local32 = (word32*)data;
         }
@@ -424,7 +441,8 @@ int wc_Md5Update(wc_Md5* md5, const byte* data, word32 len)
         data += WC_MD5_BLOCK_SIZE;
         len  -= WC_MD5_BLOCK_SIZE;
 
-    #if defined(BIG_ENDIAN_ORDER) && !defined(FREESCALE_MMCAU_SHA)
+    #if defined(BIG_ENDIAN_ORDER) && !defined(FREESCALE_MMCAU_SHA) && \
+        !defined(WOLFSSL_WIDE_BYTE)
         ByteReverseWords(local32, local32, WC_MD5_BLOCK_SIZE);
     #endif
 
@@ -475,7 +493,8 @@ int wc_Md5Final(wc_Md5* md5, byte* hash)
         }
         md5->buffLen += WC_MD5_BLOCK_SIZE - md5->buffLen;
 
-#if defined(BIG_ENDIAN_ORDER) && !defined(FREESCALE_MMCAU_SHA)
+#if defined(BIG_ENDIAN_ORDER) && !defined(FREESCALE_MMCAU_SHA) && \
+    !defined(WOLFSSL_WIDE_BYTE)
         ByteReverseWords(md5->buffer, md5->buffer, WC_MD5_BLOCK_SIZE);
 #endif
         ret = XTRANSFORM(md5, local);
@@ -485,28 +504,39 @@ int wc_Md5Final(wc_Md5* md5, byte* hash)
     }
     XMEMSET(&local[md5->buffLen], 0, WC_MD5_PAD_SIZE - md5->buffLen);
 
-#if defined(BIG_ENDIAN_ORDER) && !defined(FREESCALE_MMCAU_SHA)
+#if defined(BIG_ENDIAN_ORDER) && !defined(FREESCALE_MMCAU_SHA) && \
+    !defined(WOLFSSL_WIDE_BYTE)
     ByteReverseWords(md5->buffer, md5->buffer, WC_MD5_BLOCK_SIZE);
 #endif
 
-    /* put lengths in bits */
-    md5->hiLen = (md5->loLen >> (8 * sizeof(md5->loLen) - 3)) +
+    /* put lengths in bits (word32 has 32 bits, whatever CHAR_BIT is) */
+    md5->hiLen = (md5->loLen >> (CHAR_BIT * sizeof(md5->loLen) - 3)) +
                  (md5->hiLen << 3);
     md5->loLen = md5->loLen << 3;
 
     /* store lengths */
+#ifdef WOLFSSL_WIDE_BYTE
+    /* one octet per cell, little-endian */
+    writeUnalignedWord32(&local[WC_MD5_PAD_SIZE], md5->loLen);
+    writeUnalignedWord32(&local[WC_MD5_PAD_SIZE + 4], md5->hiLen);
+#else
     /* ! length ordering dependent on digest endian type ! */
     XMEMCPY(&local[WC_MD5_PAD_SIZE], &md5->loLen, sizeof(word32));
     XMEMCPY(&local[WC_MD5_PAD_SIZE + sizeof(word32)], &md5->hiLen, sizeof(word32));
+#endif
 
     /* final transform and result to hash */
     ret = XTRANSFORM(md5, local);
     if (ret != 0)
         return ret;
+#ifdef WOLFSSL_WIDE_BYTE
+    BytesFromWordsLE32(hash, md5->digest, WC_MD5_DIGEST_SIZE);
+#else
 #ifdef BIG_ENDIAN_ORDER
     ByteReverseWords(md5->digest, md5->digest, WC_MD5_DIGEST_SIZE);
 #endif
     XMEMCPY(hash, md5->digest, WC_MD5_DIGEST_SIZE);
+#endif
 
     return _InitMd5(md5); /* reset state */
 }
