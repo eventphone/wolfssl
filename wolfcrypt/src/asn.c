@@ -25776,6 +25776,21 @@ int ParseCertRelative(DecodedCert* cert, int type, int verify, void* cm,
 
     if (verify != NO_VERIFY && type != CA_TYPE && type != TRUSTED_PEER_TYPE) {
         if (cert->ca) {
+        #if defined(WOLFSSL_TRUST_ANCHOR_IN_CHAIN) && \
+            defined(WOLFSSL_SIGNER_DER_CERT)
+            /* A self-signed certificate in a peer's chain that is byte for
+             * byte the loaded trust anchor found for it is that anchor:
+             * trusted as loaded, so its self-signature decides nothing and
+             * isn't checked (it may use a hash refused for signatures). */
+            if (type == CHAIN_CERT_TYPE && cert->selfSigned &&
+                    cert->ca->derCert != NULL &&
+                    cert->ca->derCert->length == cert->maxIdx &&
+                    XMEMCMP(cert->ca->derCert->buffer, cert->source,
+                            cert->maxIdx) == 0) {
+                WOLFSSL_MSG("Chain cert is a loaded trust anchor");
+            }
+            else
+        #endif
             /* VERIFY_OCSP_CERT is normally rewritten to VERIFY/VERIFY_OCSP
              * during the parse above, so it does not reach here. It still
              * belongs in this list: the parse block is skipped on re-entry
