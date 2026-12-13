@@ -12076,7 +12076,19 @@ int test_tls13_sha1_cert_chain(void)
         wolfTLSv1_3_client_method, wolfTLSv1_3_server_method), 0);
     ExpectIntEQ(wolfSSL_use_certificate_chain_file(ssl_s, sha1RootFile),
         WOLFSSL_SUCCESS);
+#ifdef WOLFSSL_NO_SHA1_CERT_SIGS
+    /* The server may send it, but a client that verifies checks every
+     * certificate it gets. The root sent is not the loaded one (same name
+     * and key, signed again with SHA-1), so the client verifies it against
+     * the loaded CA and refuses its SHA-1 signature. Verification is asked
+     * for, as OPENSSL_COMPATIBLE_DEFAULTS turns it off. */
+    if (EXPECT_SUCCESS())
+        wolfSSL_set_verify(ssl_c, WOLFSSL_VERIFY_PEER, NULL);
+    ExpectIntNE(test_memio_do_handshake(ssl_c, ssl_s, 10, NULL), 0);
+    ExpectIntEQ(ssl_c->error, WC_NO_ERR_TRACE(HASH_TYPE_E));
+#else
     ExpectIntEQ(test_memio_do_handshake(ssl_c, ssl_s, 10, NULL), 0);
+#endif
 
     wolfSSL_free(ssl_c);    ssl_c = NULL;
     wolfSSL_free(ssl_s);    ssl_s = NULL;
@@ -12335,11 +12347,12 @@ int test_tls13_sha1_cert_chain(void)
     wolfSSL_CTX_free(ctx_s); ctx_s = NULL;
 
 #if defined(OPENSSL_EXTRA) && defined(WC_RSA_PSS) && \
-    !defined(WOLFSSL_TEST_APPLE_NATIVE_CERT_VALIDATION)
+    !defined(WOLFSSL_TEST_APPLE_NATIVE_CERT_VALIDATION) && \
+    !defined(WOLFSSL_NO_SHA1_CERT_SIGS)
     /* Same client chain, but the CertificateRequest advertises
      * rsa_pkcs1_sha1, so the client sends its real certificate. The server has
      * to request and then accept that chain, so it cannot run where the
-     * platform validator rejects SHA-1 for wolfSSL. */
+     * platform validator or WOLFSSL_NO_SHA1_CERT_SIGS rejects SHA-1. */
     XMEMSET(&test_ctx, 0, sizeof(test_ctx));
     ExpectIntEQ(test_memio_setup(&test_ctx, &ctx_c, &ctx_s, &ssl_c, &ssl_s,
         wolfTLSv1_3_client_method, wolfTLSv1_3_server_method), 0);
