@@ -2300,7 +2300,7 @@ static int RsaUnPad(const byte *pkcsBlock, unsigned int pkcsBlockLen,
 
         invalid = inv;
         *output = (const byte *)(pkcsBlock + i);
-        invalidMask = (int)-1 + (int)(inv >> 7);
+        invalidMask = (int)-1 + (int)(WC_OCTET(inv) >> 7);
         ret = invalidMask & ((int)pkcsBlockLen - i);
         /* Which padding check failed is not left behind. */
         pastSep = 0;
