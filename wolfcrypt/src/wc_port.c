@@ -4692,10 +4692,10 @@ struct tm* gmtime_r(const time_t* timer, struct tm *ret)
     dayclock = (unsigned long)secs % SECS_DAY;
     dayno    = (unsigned long)secs / SECS_DAY;
 
-    ret->tm_sec  = (int) dayclock % 60;
+    ret->tm_sec  = (int)(dayclock % 60);
     ret->tm_min  = (int)(dayclock % 3600) / 60;
-    ret->tm_hour = (int) dayclock / 3600;
-    ret->tm_wday = (int) (dayno + 4) % 7;        /* day 0 a Thursday */
+    ret->tm_hour = (int)(dayclock / 3600);
+    ret->tm_wday = (int)((dayno + 4) % 7);       /* day 0 a Thursday */
 
     while(dayno >= (unsigned long)YEARSIZE(year)) {
         dayno -= YEARSIZE(year);
