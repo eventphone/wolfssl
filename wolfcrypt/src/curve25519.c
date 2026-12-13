@@ -93,6 +93,11 @@ const curve25519_set_type curve25519_sets[] = {
      !(defined(CURVED25519_X64) || (defined(WOLFSSL_ARMASM) && \
      defined(__aarch64__)))) || defined(WOLFSSL_CURVE25519_BLINDING) || \
      defined(WC_X25519_NONBLOCK))
+#ifdef WOLFSSL_WIDE_BYTE
+/* One octet per cell: the words below would put 9 in the wrong cell (or a
+ * cell wider than an octet), and size the array by the cells in a word. */
+static const byte kCurve25519BasePoint[CURVE25519_KEYSIZE] = { 9 };
+#else
 static const word32 kCurve25519BasePoint[CURVE25519_KEYSIZE/sizeof(word32)] = {
 #ifdef BIG_ENDIAN_ORDER
     0x09000000
@@ -100,6 +105,7 @@ static const word32 kCurve25519BasePoint[CURVE25519_KEYSIZE/sizeof(word32)] = {
     9
 #endif
 };
+#endif
 #endif /* !WOLFSSL_CURVE25519_USE_ED25519 || WOLFSSL_CURVE25519_BLINDING */
 
 /* Curve25519 private key must be less than order */
