@@ -9703,7 +9703,7 @@ static void GMULT(byte *x, byte m[16][WC_AES_BLOCK_SIZE])
             if (n == 0)
                 xorbuf(Z, m[x[i] & 0xf], WC_AES_BLOCK_SIZE);
             else {
-                xorbuf(Z, m[x[i] >> 4], WC_AES_BLOCK_SIZE);
+                xorbuf(Z, m[(x[i] >> 4) & 0xf], WC_AES_BLOCK_SIZE);
                 if (i == 0)
                     break;
             }
