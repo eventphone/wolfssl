@@ -9710,7 +9710,9 @@ static void GMULT(byte *x, byte m[16][WC_AES_BLOCK_SIZE])
             a = Z[15] & 0xf;
 
             for (j = 15; j > 0; j--)
-                Z[j] = (Z[j-1] << 4) | (Z[j] >> 4);
+                /* WC_OCTET, not the assignment: a wide byte (16-bit char) would
+                 * keep the nibble shifted above the octet. */
+                Z[j] = WC_OCTET((Z[j-1] << 4) | (Z[j] >> 4));
             Z[0] >>= 4;
 
             Z[0] ^= R[a][0];
