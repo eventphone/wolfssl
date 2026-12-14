@@ -9931,8 +9931,10 @@ static WC_INLINE void GMULT(byte *x, byte m[32][WC_AES_BLOCK_SIZE])
     int i;
     word64 z8[2] = {0, 0};
     byte a;
-    word64* x8 = (word64*)x;
-    word64* m8;
+    /* The table's rows are read into m8 with XMEMCPY(), and the result
+     * written back the same way: without WOLFSSL_USE_ALIGN neither Gcm's
+     * M0 nor x need be 8-aligned. */
+    word64 m8[2];
     word64 n0, n1, n2, n3;
     byte xi;
 
@@ -9940,7 +9942,7 @@ static WC_INLINE void GMULT(byte *x, byte m[32][WC_AES_BLOCK_SIZE])
         xi = x[i];
 
         /* XOR in (msn * H) */
-        m8 = (word64*)m[xi & 0xf];
+        XMEMCPY(m8, m[xi & 0xf], sizeof(m8));
         z8[0] ^= m8[0];
         z8[1] ^= m8[1];
 
@@ -9952,14 +9954,14 @@ static WC_INLINE void GMULT(byte *x, byte m[32][WC_AES_BLOCK_SIZE])
         z8[0] <<= 8;
 
         /* XOR in (next significant nibble * H) [pre-rotated by 4 bits] */
-        m8 = (word64*)m[16 + (xi >> 4)];
+        XMEMCPY(m8, m[16 + (xi >> 4)], sizeof(m8));
         z8[0] ^= m8[0];
         z8[1] ^= m8[1];
 
         /* XOR in (msn * remainder) [pre-rotated by 4 bits] */
         z8[0] ^= (word64)R[16 + (a & 0xf)];
         /* XOR in next significant nibble (XORed with H) * remainder */
-        m8 = (word64*)m[xi >> 4];
+        XMEMCPY(m8, m[xi >> 4], sizeof(m8));
         a ^= (byte)(m8[1] >> 52);
         z8[0] ^= (word64)R[a >> 4];
     }
@@ -9967,7 +9969,7 @@ static WC_INLINE void GMULT(byte *x, byte m[32][WC_AES_BLOCK_SIZE])
     xi = x[0];
 
     /* XOR in most significant nibble * H */
-    m8 = (word64*)m[xi & 0xf];
+    XMEMCPY(m8, m[xi & 0xf], sizeof(m8));
     z8[0] ^= m8[0];
     z8[1] ^= m8[1];
 
@@ -9983,15 +9985,14 @@ static WC_INLINE void GMULT(byte *x, byte m[32][WC_AES_BLOCK_SIZE])
     z8[0] = (n1 >> 4) | (n0 << 12);
 
     /* XOR in next significant nibble * H */
-    m8 = (word64*)m[xi >> 4];
+    XMEMCPY(m8, m[xi >> 4], sizeof(m8));
     z8[0] ^= m8[0];
     z8[1] ^= m8[1];
     /* XOR in most significant nibble * remainder */
     z8[0] ^= (word64)R[a];
 
     /* Write back result. */
-    x8[0] = z8[0];
-    x8[1] = z8[1];
+    XMEMCPY(x, z8, sizeof(z8));
 }
 #endif
 #endif
