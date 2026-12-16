@@ -151,6 +151,19 @@ int curve25519(byte *result, const byte *n, const byte *p)
     byte zm1[F25519_SIZE] = {0};
 
     int i;
+#ifdef CURVE25519_SMALL_MAC
+    /* The point and one, which every step reads, copied to the stack: where
+     * the stack is in fast memory and the point or the constant is not. */
+    byte pl[F25519_SIZE];
+    byte onel[F25519_SIZE];
+
+    lm_copy(pl, p);
+    lm_copy(onel, f25519_one);
+    p = pl;
+    #define GX_X25519_ONE onel
+#else
+    #define GX_X25519_ONE f25519_one
+#endif
 
     /* Note: bit 254 is assumed to be 1 */
     lm_copy(xm, p);
@@ -161,11 +174,11 @@ int curve25519(byte *result, const byte *n, const byte *p)
         byte zms[F25519_SIZE];
 
         /* From P_m and P_(m-1), compute P_(2m) and P_(2m-1) */
-        xc_diffadd(xm1, zm1, p, f25519_one, xm, zm, xm1, zm1);
+        xc_diffadd(xm1, zm1, p, GX_X25519_ONE, xm, zm, xm1, zm1);
         xc_double(xm, zm, xm, zm);
 
         /* Compute P_(2m+1) */
-        xc_diffadd(xms, zms, xm1, zm1, xm, zm, p, f25519_one);
+        xc_diffadd(xms, zms, xm1, zm1, xm, zm, p, GX_X25519_ONE);
 
         /* Select:
          *   bit = 1 --> (P_(2m+1), P_(2m))
@@ -182,6 +195,7 @@ int curve25519(byte *result, const byte *n, const byte *p)
     fe_mul__distinct(result, zm1, xm);
     fe_normalize(result);
     return 0;
+#undef GX_X25519_ONE
 }
 
 #ifdef WC_X25519_NONBLOCK
@@ -688,6 +702,29 @@ void fe_mul__distinct(byte *r, const byte *a, const byte *b)
     word32 c = 0;
     int i;
 
+#ifdef CURVE25519_SMALL_MAC
+    /* The same sums, each column's two parts gathered first and the second
+     * multiplied by 38 once: on a 16-bit CPU a 32-bit product by 38 is a
+     * library call, and the plain sums of 8-bit by 8-bit products compile
+     * to single multiply-accumulates. Each part is below 32 * 255^2. */
+    for (i = 0; i < F25519_SIZE; i++) {
+        word32 lo = 0;
+        word32 hi = 0;
+        const byte* ap = a;
+        const byte* bp = b + i;
+        int n;
+
+        c >>= 8;
+        for (n = i + 1; n > 0; n--)
+            lo += (word32)*ap++ * *bp--;
+        bp = b + F25519_SIZE - 1;
+        for (n = F25519_SIZE - 1 - i; n > 0; n--)
+            hi += (word32)*ap++ * *bp--;
+        c += lo + hi * 38;
+
+        r[i] = WC_OCTET(c);
+    }
+#else
     for (i = 0; i < F25519_SIZE; i++) {
         int j;
 
@@ -701,6 +738,7 @@ void fe_mul__distinct(byte *r, const byte *a, const byte *b)
 
         r[i] = WC_OCTET(c);
     }
+#endif
 
     r[31] &= 127;
     c = (c >> 7) * 19;
