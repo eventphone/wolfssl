@@ -9498,14 +9498,23 @@ static int _sp_mul(const sp_int* a, const sp_int* b, sp_int* r)
 #endif
 typedef unsigned long long sp_local_acc;
 
-/* t[0 .. na+nb-1] = a[0 .. na-1] * b[0 .. nb-1]; na, nb >= 1.
+/* t[0 .. na+nb-1] = a[0 .. na-1] * b[0 .. nb-1]; a zero length gives na+nb
+ * zero digits (the callers never pass one, but na + nb - 1 would wrap).
  * t must not overlap a or b. */
 static void _sp_local_mul(const sp_int_digit* a, unsigned int na,
     const sp_int_digit* b, unsigned int nb, sp_int_digit* t)
 {
     sp_local_acc acc = 0;
     unsigned int k;
-    unsigned int n = na + nb - 1;
+    unsigned int n;
+
+    if ((na == 0) || (nb == 0)) {
+        for (k = 0; k < na + nb; k++) {
+            t[k] = 0;
+        }
+        return;
+    }
+    n = na + nb - 1;
 
     for (k = 0; k < n; k++) {
         /* Products a[i] * b[k - i] with lo <= i <= hi. */
