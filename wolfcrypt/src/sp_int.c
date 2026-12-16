@@ -9480,6 +9480,96 @@ static int _sp_mul(const sp_int* a, const sp_int* b, sp_int* r)
     return err;
 }
 #else
+
+#if defined(WOLFSSL_SP_LOCAL_DIGITS) && (SP_WORD_SIZE == 16)
+/* Small operands (up to WOLFSSL_SP_LOCAL_DIGITS digits, the ECC curves) are
+ * multiplied, squared and Montgomery-reduced in copies on the stack.
+ *
+ * On a 16-bit CPU whose big numbers live in slow external memory (the C5501
+ * with SDRAM, about 36 cycles a read) and whose stack is in on-chip RAM, the
+ * long-hand loops otherwise read every digit n times from SDRAM; the copies
+ * read and write each digit once. The column sums are kept in an accumulator
+ * of at least 40 bits (long long; 40 bits on TI's C55x compiler), which holds
+ * a column of up to 129 products of two 16-bit digits with its carry, so no
+ * carry is handled inside a column: the compiler makes the inner loop one
+ * multiply-accumulate. No temporary is allocated. */
+#if WOLFSSL_SP_LOCAL_DIGITS > 128
+    #error "WOLFSSL_SP_LOCAL_DIGITS: at most 128 (column sums in 40 bits)"
+#endif
+typedef unsigned long long sp_local_acc;
+
+/* t[0 .. na+nb-1] = a[0 .. na-1] * b[0 .. nb-1]; na, nb >= 1.
+ * t must not overlap a or b. */
+static void _sp_local_mul(const sp_int_digit* a, unsigned int na,
+    const sp_int_digit* b, unsigned int nb, sp_int_digit* t)
+{
+    sp_local_acc acc = 0;
+    unsigned int k;
+    unsigned int n = na + nb - 1;
+
+    for (k = 0; k < n; k++) {
+        /* Products a[i] * b[k - i] with lo <= i <= hi. */
+        unsigned int lo = (k < nb) ? 0 : (k - nb + 1);
+        unsigned int hi = (k < na) ? k : (na - 1);
+        const sp_int_digit* ap = a + lo;
+        const sp_int_digit* bp = b + (k - lo);
+        unsigned int c;
+
+        for (c = hi - lo + 1; c > 0; c--) {
+            acc += (sp_int_word)*ap++ * *bp--;
+        }
+        t[k] = (sp_int_digit)acc;
+        acc >>= SP_WORD_SIZE;
+    }
+    t[n] = (sp_int_digit)acc;
+}
+
+/* Montgomery reduction of a[0 .. 2n-1] by m[0 .. n-1], n >= 2, with
+ * R = 2^(16 n), column by column (product scanning): digit k of a plus the
+ * column's products q[i] * m[k - i] decide q[k] for k < n, and are digit
+ * k - n of the result for k >= n. The same q and the same result as the
+ * row by row loop in _sp_mont_red(): a[0 .. n-1] = 0, a[n .. 2n] the sum
+ * (a + q m) / R. q (n digits) is scratch. Every loop's count depends on n
+ * only. */
+static void _sp_local_mont_red(sp_int_digit* a, const sp_int_digit* m,
+    unsigned int n, sp_int_digit mp, sp_int_digit* q)
+{
+    sp_local_acc acc = 0;
+    unsigned int k;
+    unsigned int c;
+
+    for (k = 0; k < n; k++) {
+        const sp_int_digit* qp = q;
+        const sp_int_digit* mq = m + k;
+
+        acc += a[k];
+        for (c = k; c > 0; c--) {
+            acc += (sp_int_word)*qp++ * *mq--;
+        }
+        /* The low 16 bits of the product (unsigned int: no overflow where
+         * int is wider than a digit). */
+        q[k] = (sp_int_digit)((unsigned int)mp * (sp_int_digit)acc);
+        acc += (sp_int_word)q[k] * m[0];
+        acc >>= SP_WORD_SIZE;
+    }
+    for (; k < 2 * n; k++) {
+        const sp_int_digit* qp = q + (k - n + 1);
+        const sp_int_digit* mq = m + (n - 1);
+
+        acc += a[k];
+        for (c = 2 * n - 1 - k; c > 0; c--) {
+            acc += (sp_int_word)*qp++ * *mq--;
+        }
+        a[k] = (sp_int_digit)acc;
+        acc >>= SP_WORD_SIZE;
+    }
+    a[2 * n] = (sp_int_digit)acc;
+    /* a[n .. 2n] is the result; the digits below are 0. */
+    for (k = 0; k < n; k++) {
+        a[k] = 0;
+    }
+}
+#endif /* WOLFSSL_SP_LOCAL_DIGITS && SP_WORD_SIZE == 16 */
 /* Multiply a by b into r. r = a * b
  *
  * @param [in]  a  SP integer to multiply.
@@ -9501,6 +9591,27 @@ static int _sp_mul(const sp_int* a, const sp_int* b, sp_int* r)
     sp_int_digit t[a->used + b->used];
 #else
     sp_int_digit t[SP_INT_DIGITS];
+#endif
+
+#if defined(WOLFSSL_SP_LOCAL_DIGITS) && (SP_WORD_SIZE == 16)
+    if ((a->used <= WOLFSSL_SP_LOCAL_DIGITS) &&
+            (b->used <= WOLFSSL_SP_LOCAL_DIGITS)) {
+        sp_int_digit la[WOLFSSL_SP_LOCAL_DIGITS];
+        sp_int_digit lb[WOLFSSL_SP_LOCAL_DIGITS];
+        sp_int_digit lt[2 * WOLFSSL_SP_LOCAL_DIGITS];
+        unsigned int na = a->used;
+        unsigned int nb = b->used;
+
+        XMEMCPY(la, a->dp, na * sizeof(sp_int_digit));
+        XMEMCPY(lb, b->dp, nb * sizeof(sp_int_digit));
+        _sp_local_mul(la, na, lb, nb, lt);
+        r->used = (sp_size_t)(na + nb);
+        XMEMCPY(r->dp, lt, r->used * sizeof(sp_int_digit));
+        ForceZero(la, na * sizeof(sp_int_digit));
+        ForceZero(lb, nb * sizeof(sp_int_digit));
+        ForceZero(lt, (na + nb) * sizeof(sp_int_digit));
+        return MP_OKAY;
+    }
 #endif
 
 #if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_SP_NO_MALLOC)
@@ -15514,6 +15625,22 @@ static int _sp_sqr(const sp_int* a, sp_int* r)
     sp_int_digit t[SP_INT_DIGITS];
 #endif
 
+#if defined(WOLFSSL_SP_LOCAL_DIGITS) && (SP_WORD_SIZE == 16)
+    if (a->used <= WOLFSSL_SP_LOCAL_DIGITS) {
+        sp_int_digit la[WOLFSSL_SP_LOCAL_DIGITS];
+        sp_int_digit lt[2 * WOLFSSL_SP_LOCAL_DIGITS];
+        unsigned int na = a->used;
+
+        XMEMCPY(la, a->dp, na * sizeof(sp_int_digit));
+        _sp_local_mul(la, na, la, na, lt);
+        r->used = (sp_size_t)(na * 2);
+        XMEMCPY(r->dp, lt, r->used * sizeof(sp_int_digit));
+        ForceZero(la, na * sizeof(sp_int_digit));
+        ForceZero(lt, (2 * na) * sizeof(sp_int_digit));
+        return MP_OKAY;
+    }
+#endif
+
 #if defined(WOLFSSL_SMALL_STACK) && !defined(WOLFSSL_SP_NO_MALLOC)
     t = (sp_int_digit*)XMALLOC(sizeof(sp_int_digit) * (size_t)(a->used * 2),
         NULL, DYNAMIC_TYPE_BIGINT);
@@ -18085,6 +18212,26 @@ static int _sp_mont_red(sp_int* a, const sp_int* m, sp_int_digit mp, int ct)
         /* Overflow. */
         sp_int_word o = 0;
 
+#if defined(WOLFSSL_SP_LOCAL_DIGITS) && (SP_WORD_SIZE == 16)
+        if ((m->used <= WOLFSSL_SP_LOCAL_DIGITS) && (mask == 0)) {
+            /* The same reduction on copies on the stack, column by column
+             * (see _sp_local_mont_red), with the same result in a. */
+            sp_int_digit la[2 * WOLFSSL_SP_LOCAL_DIGITS + 1];
+            sp_int_digit lm[WOLFSSL_SP_LOCAL_DIGITS];
+            sp_int_digit lq[WOLFSSL_SP_LOCAL_DIGITS];
+            unsigned int n = m->used;
+
+            XMEMCPY(la, a->dp, (2 * n) * sizeof(sp_int_digit));
+            XMEMCPY(lm, m->dp, n * sizeof(sp_int_digit));
+            _sp_local_mont_red(la, lm, n, mp, lq);
+            XMEMCPY(a->dp, la, (2 * n + 1) * sizeof(sp_int_digit));
+            a->used = (sp_size_t)(m->used * 2 + 1);
+            ForceZero(la, (2 * n + 1) * sizeof(sp_int_digit));
+            ForceZero(lq, n * sizeof(sp_int_digit));
+        }
+        else
+#endif
+        {
         /* 2. For i = 0..NumDigits(m)-1 */
         for (i = 0; i < m->used; i++) {
             unsigned int j;
@@ -18125,6 +18272,7 @@ static int _sp_mont_red(sp_int* a, const sp_int* m, sp_int_digit mp, int ct)
         o >>= SP_WORD_SIZE;
         a->dp[m->used * 2] = (sp_int_digit)o;
         a->used = (sp_size_t)(m->used * 2 + 1);
+        }
     }
 
     if (!ct) {
