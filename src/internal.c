@@ -21003,19 +21003,10 @@ static int ProcessPeerCertsChainAnchor(WOLFSSL* ssl, ProcPeerCertArgs* args)
     int trusted;
     buffer* cert;
     DerBuffer* add = NULL;
-#ifdef WOLFSSL_SMALL_STACK
-    DecodedCert* dCert;
-#else
-    DecodedCert  dCert[1];
-#endif
+    WC_DECLARE_VAR(dCert, DecodedCert, 1, ssl->heap);
 
-#ifdef WOLFSSL_SMALL_STACK
-    dCert = (DecodedCert*)XMALLOC(sizeof(DecodedCert), ssl->heap,
-                                  DYNAMIC_TYPE_DCERT);
-    if (dCert == NULL)
-        return MEMORY_E;
-#endif
-    XMEMSET(dCert, 0, sizeof(DecodedCert));
+    WC_CALLOC_VAR_EX(dCert, DecodedCert, 1, ssl->heap, DYNAMIC_TYPE_DCERT,
+        return MEMORY_E);
 
     for (depth = 0; depth < args->totalCerts; depth++) {
         cert = &args->certs[depth];
@@ -21051,9 +21042,7 @@ static int ProcessPeerCertsChainAnchor(WOLFSSL* ssl, ProcPeerCertArgs* args)
             break;
     }
 
-#ifdef WOLFSSL_SMALL_STACK
-    XFREE(dCert, ssl->heap, DYNAMIC_TYPE_DCERT);
-#endif
+    WC_FREE_VAR_EX(dCert, ssl->heap, DYNAMIC_TYPE_DCERT);
 
     if (ret == 0 && anchorDepth > 0) {
         cert = &args->certs[anchorDepth];
