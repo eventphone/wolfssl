@@ -21069,10 +21069,14 @@ static int ChainAnchorFromCache(WOLFSSL* ssl, const buffer* cert,
  * above the leaf the callback trusts becomes this connection's trust anchor:
  * it must be a CA, its dates must hold, and it is added to the certificate
  * manager as a user CA without checking its signature (one cached as a chain
- * CA becomes a user CA). args->count is cut to
- * its depth, so only the certificates below it are verified; nothing at or
- * above it is used. When the callback trusts none, the chain is processed as
- * without it.
+ * CA becomes a user CA). args->count is cut to its depth, so only the
+ * certificates below it are verified; nothing at or above it is used. That
+ * includes revocation: with crlCheckAll the CRL pass over the CAs above the
+ * chain runs only from the top certificate the peer sent, which is no longer
+ * processed, so the anchor and its issuers are not checked against CRLs.
+ * When the callback trusts none, the chain is processed as without it. Not
+ * called when a chain verify callback is set (UsingChainVerifyCb()): that
+ * replaces the whole verification.
  * Returns 0, or the error that fails the handshake. */
 static int ProcessPeerCertsChainAnchor(WOLFSSL* ssl, ProcPeerCertArgs* args)
 {

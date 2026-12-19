@@ -1798,14 +1798,22 @@ typedef int (*WolfSSL_ChainAnchorCb)(WOLFSSL* ssl, int depth,
 /* Sets cb (NULL removes it) for ssl. The anchor must be a CA within its
  * dates; its signature isn't checked, and only the certificates below it
  * are verified. It is added to the certificate manager of ssl's CTX as a
- * CA, alongside any CAs already loaded there (they still count), and stays
- * there after the handshake, as do the intermediates verified under it.
+ * user CA (WOLFSSL_USER_CA; one cached there as an intermediate from an
+ * earlier chain becomes one), alongside any CAs already loaded there (they
+ * still count), and stays there after the handshake, as do the
+ * intermediates verified under it.
  * For trust that holds for one connection only, use a CTX per connection
  * and unload its CAs and intermediate certificates after the handshake
  * (wolfSSL_CertManagerUnloadCAs(),
- * wolfSSL_CertManagerUnloadIntermediateCerts()). With CRL checking of the
- * whole chain, nothing at or above the anchor is checked for revocation.
- * Not called with WOLFSSL_VERIFY_NONE. */
+ * wolfSSL_CertManagerUnloadIntermediateCerts()).
+ * Revocation: the certificates below the anchor are checked as usual, the
+ * one just below it against the anchor's CRL. The anchor and the CAs above
+ * it are not: the chain ends at the anchor, so the CRL pass over the CAs
+ * above the peer's chain (crlCheckAll, WOLFSSL_CRL_CHECKALL) doesn't run,
+ * and a revoked anchor is still accepted.
+ * Not called with WOLFSSL_VERIFY_NONE, nor when a chain verify callback
+ * (WOLFSSL_CHAIN_VERIFY_CB) is set on ssl or its CTX: that callback then
+ * decides on the chain instead. */
 WOLFSSL_API int wolfSSL_set_chain_anchor_cb(WOLFSSL* ssl,
     WolfSSL_ChainAnchorCb cb, void* ctx);
 #endif
