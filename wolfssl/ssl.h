@@ -1802,6 +1802,12 @@ typedef int (*WolfSSL_ChainAnchorCb)(WOLFSSL* ssl, int depth,
  * earlier chain becomes one), alongside any CAs already loaded there (they
  * still count), and stays there after the handshake, as do the
  * intermediates verified under it.
+ * Only the anchor itself is made a user CA: intermediates cached above it
+ * from an earlier, longer chain stay intermediates, so a later handshake
+ * whose anchor sits below them can fail with ASN_NO_SIGNER_E. An anchor
+ * that was cached before keeps the cached certificate's name constraints,
+ * path length and key usage, not those of the certificate now sent. A CTX
+ * per connection, unloaded after the handshake (below), avoids both.
  * For trust that holds for one connection only, use a CTX per connection
  * and unload its CAs and intermediate certificates after the handshake
  * (wolfSSL_CertManagerUnloadCAs(),
