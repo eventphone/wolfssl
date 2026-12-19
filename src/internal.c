@@ -20986,11 +20986,90 @@ static int DoChainVerifyCb(WOLFSSL* ssl, ProcPeerCertArgs* args)
 #endif /* WOLFSSL_CHAIN_VERIFY_CB */
 
 #ifdef WOLFSSL_CHAIN_ANCHOR_CB
+/* Looks for CAs cached from an earlier peer's chain (WOLFSSL_CHAIN_CA) with
+ * the chain anchor's subject key ID (skid, unused with NO_SKID) and subject
+ * name hash. With dCert, the anchor's parse, those that also have its key
+ * become user CAs. Returns how many it found or changed, or BAD_MUTEX_E. */
+static int ChainAnchorCachedCa(WOLFSSL_CERT_MANAGER* cm, const byte* skid,
+    const byte* nameHash, const DecodedCert* dCert)
+{
+    int found = 0;
+    int row;
+    Signer* s;
+
+    if (wc_LockMutex(&cm->caLock) != 0)
+        return BAD_MUTEX_E;
+    for (row = 0; row < CA_TABLE_SIZE; row++) {
+        for (s = cm->caTable[row]; s != NULL; s = s->next) {
+            if (s->type != WOLFSSL_CHAIN_CA ||
+            #ifndef NO_SKID
+                    XMEMCMP(s->subjectKeyIdHash, skid,
+                            SIGNER_DIGEST_SIZE) != 0 ||
+            #endif
+                    XMEMCMP(s->subjectNameHash, nameHash,
+                            SIGNER_DIGEST_SIZE) != 0)
+                continue;
+            if (dCert == NULL)
+                found++;
+            else if (s->keyOID == dCert->keyOID && s->publicKey != NULL &&
+                    dCert->publicKey != NULL &&
+                    s->pubKeySize == dCert->pubKeySize &&
+                    XMEMCMP(s->publicKey, dCert->publicKey,
+                            dCert->pubKeySize) == 0) {
+                WOLFSSL_MSG("Chain anchor was a cached chain CA");
+                s->type = WOLFSSL_USER_CA;
+                found++;
+            }
+        }
+    }
+    wc_UnLockMutex(&cm->caLock);
+    (void)skid;
+
+    return found;
+}
+
+/* Makes a CA cached from an earlier peer's chain (WOLFSSL_CHAIN_CA) that is
+ * the chain anchor cert, by subject key ID, name and key, a user CA. AddCA()
+ * leaves a CA it already holds as it is, and a chain CA is no trust anchor:
+ * the name-constraint walk goes on to its issuer and fails with
+ * ASN_NO_SIGNER_E once that is unloaded. A cached CA with another key keeps
+ * its type. The anchor is parsed again only when a cached CA has its key ID
+ * and name.
+ * Returns 0, or the error that fails the handshake. */
+static int ChainAnchorFromCache(WOLFSSL* ssl, const buffer* cert,
+    const byte* skid, const byte* nameHash)
+{
+    int ret;
+    WOLFSSL_CERT_MANAGER* cm = SSL_CM(ssl);
+    WC_DECLARE_VAR(dCert, DecodedCert, 1, ssl->heap);
+
+    ret = ChainAnchorCachedCa(cm, skid, nameHash, NULL);
+    if (ret <= 0)
+        return ret;
+
+    WC_CALLOC_VAR_EX(dCert, DecodedCert, 1, ssl->heap, DYNAMIC_TYPE_DCERT,
+        return MEMORY_E);
+
+    InitDecodedCert(dCert, cert->buffer, cert->length, ssl->heap);
+    ret = ParseCertRelative(dCert, CA_TYPE, NO_VERIFY, cm, NULL);
+    if (ret == 0) {
+        ret = ChainAnchorCachedCa(cm, dCert->extSubjKeyId, dCert->subjectHash,
+            dCert);
+        if (ret > 0)
+            ret = 0;
+    }
+    FreeDecodedCert(dCert);
+    WC_FREE_VAR_EX(dCert, ssl->heap, DYNAMIC_TYPE_DCERT);
+
+    return ret;
+}
+
 /* Asks the application's chain anchor callback about each certificate of the
  * peer's chain, leaf first, before any of them is verified. The lowest one
  * above the leaf the callback trusts becomes this connection's trust anchor:
  * it must be a CA, its dates must hold, and it is added to the certificate
- * manager as a user CA without checking its signature. args->count is cut to
+ * manager as a user CA without checking its signature (one cached as a chain
+ * CA becomes a user CA). args->count is cut to
  * its depth, so only the certificates below it are verified; nothing at or
  * above it is used. When the callback trusts none, the chain is processed as
  * without it.
@@ -21003,6 +21082,8 @@ static int ProcessPeerCertsChainAnchor(WOLFSSL* ssl, ProcPeerCertArgs* args)
     int trusted;
     buffer* cert;
     DerBuffer* add = NULL;
+    byte anchorSkid[KEYID_SIZE] = { 0 };
+    byte anchorName[KEYID_SIZE] = { 0 };
     WC_DECLARE_VAR(dCert, DecodedCert, 1, ssl->heap);
 
     WC_CALLOC_VAR_EX(dCert, DecodedCert, 1, ssl->heap, DYNAMIC_TYPE_DCERT,
@@ -21035,6 +21116,8 @@ static int ProcessPeerCertsChainAnchor(WOLFSSL* ssl, ProcPeerCertArgs* args)
                     WOLFSSL_MSG("Chain anchor is not a CA");
                     ret = NOT_CA_ERROR;
                 }
+                XMEMCPY(anchorSkid, dCert->extSubjKeyId, KEYID_SIZE);
+                XMEMCPY(anchorName, dCert->subjectHash, KEYID_SIZE);
             }
         }
         FreeDecodedCert(dCert);
@@ -21056,6 +21139,8 @@ static int ProcessPeerCertsChainAnchor(WOLFSSL* ssl, ProcPeerCertArgs* args)
             if (ret == WOLFSSL_SUCCESS)
                 ret = 0;
         }
+        if (ret == 0)
+            ret = ChainAnchorFromCache(ssl, cert, anchorSkid, anchorName);
         if (ret == 0)
             args->count = anchorDepth;
     }

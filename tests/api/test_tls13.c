@@ -12038,6 +12038,117 @@ int test_tls13_trust_anchor_in_chain(void)
     return EXPECT_RESULT();
 }
 
+#if defined(WOLFSSL_CHAIN_ANCHOR_CB) && defined(WOLFSSL_TLS13) && \
+    defined(HAVE_MANUAL_MEMIO_TESTS_DEPENDENCIES) && !defined(NO_CERTS) && \
+    !defined(NO_RSA) && !defined(NO_WOLFSSL_CLIENT) && \
+    !defined(NO_WOLFSSL_SERVER) && !defined(NO_FILESYSTEM)
+/* Trusts the certificate at the depth ctx points to. */
+static int test_chain_anchor_cb(WOLFSSL* ssl, int depth,
+    const unsigned char* der, unsigned int derSz, const char* subject,
+    void* ctx)
+{
+    (void)ssl;
+    (void)der;
+    (void)derSz;
+    (void)subject;
+    return depth == *(const int*)ctx;
+}
+
+/* One handshake over the CTXs, the server sending the chain in chainFile and
+ * the client trusting the certificate at anchorDepth through the chain anchor
+ * callback. Returns the client's error, 0 on success. */
+static int test_chain_anchor_handshake(WOLFSSL_CTX** ctx_c,
+    WOLFSSL_CTX** ctx_s, const char* chainFile, int* anchorDepth)
+{
+    EXPECT_DECLS;
+    WOLFSSL* ssl_c = NULL;
+    WOLFSSL* ssl_s = NULL;
+    struct test_memio_ctx test_ctx;
+    int newCtx = (*ctx_c == NULL);
+    int err = -1;
+
+    XMEMSET(&test_ctx, 0, sizeof(test_ctx));
+    ExpectIntEQ(test_memio_setup(&test_ctx, ctx_c, ctx_s, &ssl_c, &ssl_s,
+        wolfTLSv1_3_client_method, wolfTLSv1_3_server_method), 0);
+    /* a new client CTX starts without the CAs test_memio_setup() loads */
+    if (newCtx) {
+        ExpectIntEQ(wolfSSL_CTX_UnloadCAs(*ctx_c), WOLFSSL_SUCCESS);
+    }
+    /* OPENSSL_COMPATIBLE_DEFAULTS turns verification off */
+    if (EXPECT_SUCCESS())
+        wolfSSL_set_verify(ssl_c, WOLFSSL_VERIFY_PEER, NULL);
+    ExpectIntEQ(wolfSSL_set_chain_anchor_cb(ssl_c, test_chain_anchor_cb,
+        anchorDepth), WOLFSSL_SUCCESS);
+    ExpectIntEQ(wolfSSL_use_certificate_chain_file(ssl_s, chainFile),
+        WOLFSSL_SUCCESS);
+    if (EXPECT_SUCCESS()) {
+        err = 0;
+        if (test_memio_do_handshake(ssl_c, ssl_s, 10, NULL) != 0)
+            err = ssl_c->error != 0 ? ssl_c->error : -1;
+    }
+    wolfSSL_free(ssl_c);
+    wolfSSL_free(ssl_s);
+    return err;
+}
+#endif
+
+/* WOLFSSL_CHAIN_ANCHOR_CB: a certificate the callback picks as the anchor is
+ * a trust anchor even when the certificate manager already holds it as an
+ * intermediate cached from an earlier chain. The first handshake anchors at
+ * the server chain's top CA, which caches the CA below it as a chain CA. With
+ * the application's CAs unloaded and the intermediates kept, the second
+ * handshake anchors at that cached CA. The name-constraint walk must stop
+ * there, not look for its issuer and fail with ASN_NO_SIGNER_E. */
+int test_tls13_chain_anchor_cached_ca(void)
+{
+    EXPECT_DECLS;
+#if defined(WOLFSSL_CHAIN_ANCHOR_CB) && defined(WOLFSSL_TLS13) && \
+    defined(HAVE_MANUAL_MEMIO_TESTS_DEPENDENCIES) && !defined(NO_CERTS) && \
+    !defined(NO_RSA) && !defined(NO_WOLFSSL_CLIENT) && \
+    !defined(NO_WOLFSSL_SERVER) && !defined(NO_FILESYSTEM)
+    WOLFSSL_CTX* ctx_c = NULL;
+    WOLFSSL_CTX* ctx_s = NULL;
+    WOLFSSL_CERT_MANAGER* cm = NULL;
+    /* leaf, Intermediate2 CA, Intermediate CA (issued by ca-cert.pem) */
+    const char* chainFile = "./certs/intermediate/server-chain.pem";
+    /* the leaf alone */
+    const char* leafFile = "./certs/intermediate/server-int-cert.pem";
+    int anchorDepth;
+
+    /* No CA loaded; anchored at Intermediate CA (depth 2), which caches
+     * Intermediate2 CA as a chain CA. */
+    anchorDepth = 2;
+    ExpectIntEQ(test_chain_anchor_handshake(&ctx_c, &ctx_s, chainFile,
+        &anchorDepth), 0);
+    ExpectNotNull(cm = wolfSSL_CTX_GetCertManager(ctx_c));
+
+    /* The anchor goes, Intermediate2 CA stays. Anchored at it. */
+    ExpectIntEQ(wolfSSL_CertManagerUnloadTypeCerts(cm, WOLFSSL_USER_CA),
+        WOLFSSL_SUCCESS);
+    anchorDepth = 1;
+    ExpectIntEQ(test_chain_anchor_handshake(&ctx_c, &ctx_s, chainFile,
+        &anchorDepth), 0);
+
+    /* It is a user CA now: unloading the intermediates keeps it, and it
+     * verifies the leaf sent alone ... */
+    ExpectIntEQ(wolfSSL_CertManagerUnloadIntermediateCerts(cm),
+        WOLFSSL_SUCCESS);
+    anchorDepth = 0;
+    ExpectIntEQ(test_chain_anchor_handshake(&ctx_c, &ctx_s, leafFile,
+        &anchorDepth), 0);
+
+    /* ... while unloading the user CAs takes it. */
+    ExpectIntEQ(wolfSSL_CertManagerUnloadTypeCerts(cm, WOLFSSL_USER_CA),
+        WOLFSSL_SUCCESS);
+    ExpectIntEQ(test_chain_anchor_handshake(&ctx_c, &ctx_s, leafFile,
+        &anchorDepth), WC_NO_ERR_TRACE(ASN_NO_SIGNER_E));
+
+    wolfSSL_CTX_free(ctx_c);
+    wolfSSL_CTX_free(ctx_s);
+#endif
+    return EXPECT_RESULT();
+}
+
 /* RFC 8446 Section 4.4.2.2: the chain a server sends MUST NOT be SHA-1 signed
  * unless the client's advertisement permits SHA-1. */
 int test_tls13_sha1_cert_chain(void)
